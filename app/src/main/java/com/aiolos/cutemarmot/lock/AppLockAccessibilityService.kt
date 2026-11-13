@@ -26,12 +26,19 @@ class AppLockAccessibilityService : AccessibilityService() {
 
         val packageName = event.packageName?.toString() ?: return
 
-        // 忽略自身界面和系统输入法/桌面启动器
+        // 忽略自身界面和系统UI/输入法
         if (packageName == this.packageName ||
             packageName == "com.android.systemui" ||
             packageName == "com.google.android.inputmethod.latin" ||
-            packageName.contains("launcher")
+            packageName.contains("inputmethod") ||
+            packageName.contains("honeyboard")
         ) {
+            return
+        }
+
+        // 当用户退回桌面启动器或切换到其他未加锁应用时，立即清除之前的临时解锁放行状态！
+        if (packageName.contains("launcher") || packageName == "com.sec.android.app.launcher") {
+            AppLockRepository.resetUnlockState()
             return
         }
 
@@ -42,6 +49,9 @@ class AppLockAccessibilityService : AccessibilityService() {
                 Log.i(TAG, "拦截受保护应用启动: $packageName -> 弹出指纹/密码验证")
                 launchLockScreen(packageName)
             }
+        } else {
+            // 切换到其他非锁定应用时，也清除之前解锁过的应用缓存，确保切回受保护应用时重新要求解锁
+            AppLockRepository.resetUnlockState()
         }
     }
 

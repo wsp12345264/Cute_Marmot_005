@@ -6,6 +6,7 @@ import android.util.Log
 import com.aiolos.cutemarmot.admin.AppHideManager
 import com.aiolos.cutemarmot.admin.UsbSecurityManager
 import com.aiolos.cutemarmot.lock.AppLockRepository
+import com.aiolos.cutemarmot.shizuku.ShizukuManager
 import com.aiolos.cutemarmot.stealth.IconHideManager
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -199,6 +200,12 @@ class StealthProfileManager(private val context: Context) {
             val shouldBeLocked = profile.lockedPackages.contains(app.packageName)
             appLockRepo.setAppLocked(app.packageName, shouldBeLocked)
             if (shouldBeLocked) lockedCount++
+        }
+        AppLockRepository.resetUnlockState()
+        if (lockedCount > 0 && ! com.aiolos.cutemarmot.lock.AppLockAccessibilityService.isAccessibilityServiceEnabled(context)) {
+            if (ShizukuManager.isPermissionGranted()) {
+                ShizukuManager.enableAccessibilityServiceSync(context.packageName)
+            }
         }
 
         // 3. USB 防御开关

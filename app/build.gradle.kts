@@ -63,9 +63,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
 
-    // Image loading for local Uri
-    implementation("io.coil-kt:coil-compose:2.6.0")
-
     // Shizuku API for rootless ADB app hiding
     val shizukuVersion = "13.1.5"
     implementation("dev.rikka.shizuku:api:$shizukuVersion")

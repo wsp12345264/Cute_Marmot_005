@@ -2,6 +2,7 @@ package com.aiolos.cutemarmot
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +33,7 @@ class MainActivity : FragmentActivity() {
     private lateinit var biometricHelper: BiometricSecurityHelper
     private var authenticationInProgress = false
     private var suppressAutoLockForExternalFlow = false
+    private var isApplyingStealthProfile = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,6 +42,13 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
 
         setContent {
+            LaunchedEffect(currentMode) {
+                if (currentMode == AppMode.STEALTH_VAULT) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
             MaterialTheme {
                 Surface {
                     when (currentMode) {
@@ -72,6 +81,10 @@ class MainActivity : FragmentActivity() {
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) {
+            if (isApplyingStealthProfile) {
+                // 方案批量执行期间（例如唤醒三星深度休眠应用再隐藏），保持隐私界面不误锁
+                return
+            }
             if (suppressAutoLockForExternalFlow) {
                 suppressAutoLockForExternalFlow = false
             } else {
@@ -82,6 +95,10 @@ class MainActivity : FragmentActivity() {
 
     fun markLaunchingExternalSubFlow() {
         suppressAutoLockForExternalFlow = true
+    }
+
+    fun setApplyingStealthProfile(applying: Boolean) {
+        isApplyingStealthProfile = applying
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -120,9 +137,14 @@ class MainActivity : FragmentActivity() {
                 // Once authorized, rotation must not interrupt a partially applied profile.
                 val application = profileApplyScope.async {
                     if (profileId != null) profileApplyMutex.withLock {
-                        val manager = StealthProfileManager(appContext)
-                        manager.getProfiles().find { it.id == profileId }?.let {
-                            manager.applyProfile(it)
+                        setApplyingStealthProfile(true)
+                        try {
+                            val manager = StealthProfileManager(appContext)
+                            manager.getProfiles().find { it.id == profileId }?.let {
+                                manager.applyProfile(it)
+                            }
+                        } finally {
+                            setApplyingStealthProfile(false)
                         }
                     }
                 }

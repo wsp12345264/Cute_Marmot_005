@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 纯离线运行：已彻底移除 INTERNET 网络权限，物理杜绝任何数据外传可能 -->
     <!-- 允许读取手机所有已安装应用以供用户选择隐藏 -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"/>
     <!-- 允许应用锁在检测到前台打开时秒弹全屏覆盖界面 -->
@@ -11,8 +11,10 @@
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
 
     <application
-        android:allowBackup="true"
-        android:label="Cute_Marmot"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.CuteMarmot">
 
@@ -79,6 +81,7 @@
         <!-- 拦截时瞬间弹出的指纹/手势验证全屏 Activity -->
         <activity
             android:name="com.aiolos.cutemarmot.lock.AppLockActivity"
+            android:label="安全解锁"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
             android:theme="@style/Theme.CuteMarmot"

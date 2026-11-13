@@ -165,13 +165,17 @@ class AppHideManager(private val context: Context) {
         // 2. 检查系统真实组件状态（通过 disable-user 隐藏的包）
         try {
             val state = context.packageManager.getApplicationEnabledSetting(packageName)
-            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER ||
-                state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER) {
+                return true
+            }
+            if (state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED &&
+                getHiddenPackages().contains(packageName)
+            ) {
                 return true
             }
         } catch (_: Exception) {}
 
-        // 3. 检查 Cute Marmot 维护的隐藏清单
+        // 3. 检查 Cute Marmot 维护的隐藏清单（若仍处于非正常启用状态）
         if (getHiddenPackages().contains(packageName)) {
             return true
         }

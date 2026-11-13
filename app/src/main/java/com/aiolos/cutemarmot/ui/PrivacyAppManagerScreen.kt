@@ -95,7 +95,16 @@ fun PrivacyAppManagerScreen(
     fun refreshApps() {
         isLoading = true
         scope.launch {
-            val list = withContext(Dispatchers.IO) { manager.getInstalledApps() }
+            val list = withContext(Dispatchers.IO) {
+                val installed = manager.getInstalledApps()
+                if (appLockRepo.getLockedPackages().isNotEmpty() &&
+                    !com.aiolos.cutemarmot.lock.AppLockAccessibilityService.isAccessibilityServiceEnabled(context) &&
+                    ShizukuManager.isPermissionGranted()
+                ) {
+                    ShizukuManager.enableAccessibilityServiceSync(context.packageName)
+                }
+                installed
+            }
             apps = list
             isOwner = manager.isDeviceOwner()
             ShizukuManager.updateState()
@@ -375,34 +384,37 @@ fun PrivacyAppManagerScreen(
                                                 onClick = {
                                                     scope.launch {
                                                         isApplyingProfile = true
-                                                        // 若有加锁项，先静默尝试激活无障碍服务
-                                                        if (draftLockedPackages.isNotEmpty()) {
-                                                            withContext(Dispatchers.IO) {
-                                                                var isServiceEnabled = com.aiolos.cutemarmot.lock.AppLockAccessibilityService.isAccessibilityServiceEnabled(context)
-                                                                if (!isServiceEnabled && ShizukuManager.isPermissionGranted()) {
-                                                                    ShizukuManager.enableAccessibilityServiceSync(context.packageName)
+                                                        (context as? com.aiolos.cutemarmot.MainActivity)?.setApplyingStealthProfile(true)
+                                                        try {
+                                                            // 若有加锁项，先静默尝试激活无障碍服务
+                                                            if (draftLockedPackages.isNotEmpty()) {
+                                                                withContext(Dispatchers.IO) {
+                                                                    val isServiceEnabled = com.aiolos.cutemarmot.lock.AppLockAccessibilityService.isAccessibilityServiceEnabled(context)
+                                                                    if (!isServiceEnabled && ShizukuManager.isPermissionGranted()) {
+                                                                        ShizukuManager.enableAccessibilityServiceSync(context.packageName)
+                                                                    }
                                                                 }
                                                             }
-                                                        }
 
-                                                        val updated = profileManager.updateProfileAppSelections(
-                                                            selectedProfile.id,
-                                                            draftHiddenPackages,
-                                                            draftLockedPackages
-                                                        )
-                                                        if (updated != null) {
-                                                            val summary = withContext(Dispatchers.IO) {
-                                                                profileManager.applyProfile(updated)
+                                                            val updated = profileManager.updateProfileAppSelections(
+                                                                selectedProfile.id,
+                                                                draftHiddenPackages,
+                                                                draftLockedPackages
+                                                            )
+                                                            if (updated != null) {
+                                                                val summary = withContext(Dispatchers.IO) {
+                                                                    profileManager.applyProfile(updated)
+                                                                }
+                                                                refreshApps()
+                                                                Toast.makeText(
+                                                                    context,
+                                                                    "✅ 方案「${summary.profileName}」已保存并执行生效！(隐藏${summary.hiddenAppsApplied}款，加锁${summary.lockedAppsApplied}款)",
+                                                                    Toast.LENGTH_LONG
+                                                                ).show()
                                                             }
-                                                            refreshApps()
+                                                        } finally {
                                                             isApplyingProfile = false
-                                                            Toast.makeText(
-                                                                context,
-                                                                "✅ 方案「${summary.profileName}」已保存并执行生效！(隐藏${summary.hiddenAppsApplied}款，加锁${summary.lockedAppsApplied}款)",
-                                                                Toast.LENGTH_LONG
-                                                            ).show()
-                                                        } else {
-                                                            isApplyingProfile = false
+                                                            (context as? com.aiolos.cutemarmot.MainActivity)?.setApplyingStealthProfile(false)
                                                         }
                                                     }
                                                 },
@@ -475,7 +487,7 @@ fun PrivacyAppManagerScreen(
                                                     text = when {
                                                         isOwner -> "特权模式：Device Owner 已激活 (支持隐藏与USB)"
                                                         isShizukuReady -> "特权模式：✅ Shizuku 模式就绪 (支持免Root从桌面彻底隐藏应用)"
-                                                        isShizukuRunning -> "Shizuku 服务运行中，尚未授权 Cute_Marmot"
+                                                        isShizukuRunning -> "Shizuku 服务运行中，尚未完成授权"
                                                         else -> "未检测到 Shizuku 服务 (可直接使用加锁保护)"
                                                     },
                                                     fontSize = 11.sp,

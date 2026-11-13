@@ -3,6 +3,8 @@ package com.aiolos.cutemarmot.lock
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,11 +27,20 @@ class AppLockActivity : FragmentActivity() {
 
     private lateinit var biometricHelper: BiometricSecurityHelper
     private var targetPackage: String = ""
+    private var isUnlockedSuccess: Boolean = false
+    private var isPromptShowing: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
         biometricHelper = BiometricSecurityHelper(this)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                exitToHome()
+            }
+        })
 
         // 读取目标应用的名称与图标
         val pm = packageManager
@@ -46,6 +57,8 @@ class AppLockActivity : FragmentActivity() {
         } catch (e: Exception) {
             null
         }
+
+        title = appName
 
         // 界面刚渲染完毕，立即自动拉起系统指纹/手势/锁屏密码
         triggerBiometricAuth()
@@ -112,35 +125,72 @@ class AppLockActivity : FragmentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val newTarget = intent.getStringExtra(EXTRA_TARGET_PACKAGE)
+        if (!newTarget.isNullOrBlank()) {
+            targetPackage = newTarget
+        }
+        isUnlockedSuccess = false
+        triggerBiometricAuth()
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // 当用户未解锁直接上滑回桌面、划走锁屏页或切换多任务时，强制退回系统桌面，绝不露出底下的被锁应用！
+        if (!isUnlockedSuccess) {
+            exitToHome()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isUnlockedSuccess && !isChangingConfigurations) {
+            if (!isFinishing) {
+                exitToHome()
+            } else {
+                finish()
+            }
+        }
+    }
+
     private fun triggerBiometricAuth() {
+        if (isPromptShowing) return
+        isPromptShowing = true
         biometricHelper.authenticate(
-            title = "应用安全锁",
-            subtitle = "验证手机指纹、面容或锁屏凭据以启动应用",
+            title = "请验证身份以解锁",
+            subtitle = "验证指纹、面容或锁屏密码后继续",
             onSuccess = {
+                isPromptShowing = false
+                isUnlockedSuccess = true
                 // 标记为临时放行，关闭锁屏，用户正常进入原应用
                 AppLockRepository.setTemporarilyUnlocked(targetPackage)
                 finish()
             },
+            onError = {
+                isPromptShowing = false
+                // 用户取消验证弹窗或划掉弹窗时，保留在全屏锁定拦截页或直接退回桌面，绝不透出原应用
+            },
             onFallback = {
+                isPromptShowing = false
                 exitToHome()
             }
         )
     }
 
     private fun exitToHome() {
-        // 退回系统桌面
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        AppLockRepository.resetUnlockState()
+        try {
+            // 退回系统桌面，防止底下的受保护应用直接暴露
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
+        } catch (_: Exception) {
         }
-        startActivity(homeIntent)
         finish()
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        super.onBackPressed()
-        exitToHome()
     }
 
     companion object {

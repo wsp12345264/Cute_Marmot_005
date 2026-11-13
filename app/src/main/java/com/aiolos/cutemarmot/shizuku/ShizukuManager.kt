@@ -193,9 +193,28 @@ object ShizukuManager {
             return true
         }
 
-        // 尝试方式 3：直接 pm disable 备用
+        // 尝试方式 3：针对三星 One UI 深度休眠应用 (enabled=4 / lastDisabledCaller=auto_disabler)
+        // 三星系统会锁死处于深度休眠状态的应用，不允许 Shell 直接修改状态（报 SecurityException: Shell cannot change component state for null to 3）。
+        // 必须先通过解析主 Activity 无动画拉起瞬间解除 auto_disabler 锁，再立刻切回自身、强行停止并执行 disable-user。
+        val wakeAndDisableScript = """
+            comp=${'$'}(cmd package resolve-activity --brief --user 0 $packageName | tail -n 1)
+            if [ -n "${'$'}comp" ] && [ "${'$'}comp" != "No activity found" ]; then
+                am start --user 0 --activity-no-animation -n "${'$'}comp" >/dev/null 2>&1
+                am start --user 0 --activity-no-animation -f 0x20000000 -n com.aiolos.cutemarmot/.MainActivity >/dev/null 2>&1
+                sleep 0.15
+                am force-stop --user 0 $packageName >/dev/null 2>&1
+            fi
+            pm disable-user --user 0 $packageName
+        """.trimIndent()
+        result = execSync(arrayOf("sh", "-c", wakeAndDisableScript))
+        Log.i(TAG, "hideAppSync $packageName (attempt 3 wake-deep-sleep): exitCode=${result.exitCode}, out=${result.stdout}, err=${result.stderr}")
+        if (isHideSuccess(result)) {
+            return true
+        }
+
+        // 尝试方式 4：直接 pm disable 备用
         result = execSync(arrayOf("pm", "disable", packageName))
-        Log.i(TAG, "hideAppSync $packageName (attempt 3 disable): exitCode=${result.exitCode}, out=${result.stdout}, err=${result.stderr}")
+        Log.i(TAG, "hideAppSync $packageName (attempt 4 disable): exitCode=${result.exitCode}, out=${result.stdout}, err=${result.stderr}")
         return isHideSuccess(result)
     }
 
@@ -231,12 +250,20 @@ object ShizukuManager {
     }
 
     /**
-     * 免手动跳转，通过 Shizuku 特权一键静默激活应用锁无障碍服务
+     * 免手动跳转，通过 Shizuku 特权一键静默激活应用锁无障碍服务（追加模式，不破坏系统已有无障碍服务）
      */
     fun enableAccessibilityServiceSync(packageName: String): Boolean {
         val serviceComponent = "$packageName/com.aiolos.cutemarmot.lock.AppLockAccessibilityService"
-        val cmd = arrayOf("sh", "-c", "settings put secure enabled_accessibility_services $serviceComponent; settings put secure accessibility_enabled 1")
-        val result = execSync(cmd)
+        val script = """
+            current=${'$'}(settings get secure enabled_accessibility_services)
+            if [ -z "${'$'}current" ] || [ "${'$'}current" = "null" ]; then
+                settings put secure enabled_accessibility_services "$serviceComponent"
+            elif ! echo ":${'$'}current:" | grep -qi ":$serviceComponent:"; then
+                settings put secure enabled_accessibility_services "${'$'}current:$serviceComponent"
+            fi
+            settings put secure accessibility_enabled 1
+        """.trimIndent()
+        val result = execSync(arrayOf("sh", "-c", script))
         Log.i(TAG, "enableAccessibilityServiceSync: exitCode=${result.exitCode}, out=${result.stdout}")
         return result.isSuccess
     }
