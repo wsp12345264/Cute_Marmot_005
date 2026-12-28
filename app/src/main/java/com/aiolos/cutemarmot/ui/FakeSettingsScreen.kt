@@ -65,7 +65,6 @@ fun FakeSettingsScreen(
                 step1ClickCount = 0
                 step1PassedTime = 0L
                 step2ClickCount = 0
-                onRequestBiometricAuth()
             }
         } else {
             // 第一阶段未达成或已超时失效，当作普通点击
