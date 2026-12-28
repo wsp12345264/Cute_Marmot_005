@@ -123,7 +123,7 @@ class MainActivity : FragmentActivity() {
     /**
      * 统一安全入口：无论从高仿设置界面触发、还是通过暗码/外部Intent唤醒，均必须通过强身份验证
      */
-    private fun requestUnlockToStealthVault(profileId: String? = null) {
+     private fun requestUnlockToStealthVault(profileId: String? = null) {
         if (authenticationInProgress) return
         authenticationInProgress = true
         currentMode = AppMode.NORMAL_FAKE
@@ -173,7 +173,7 @@ class MainActivity : FragmentActivity() {
                 currentMode = AppMode.NORMAL_FAKE
             }
         )
-    }
+     }
 
     companion object {
         const val EXTRA_PROFILE_ID = "EXTRA_PROFILE_ID"
